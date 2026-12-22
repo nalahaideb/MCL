@@ -1,5 +1,16 @@
+"""Render MCL clusters as a PNG.
+
+Supernodes (cluster attractors) are placed at random, each member node is
+scattered around the first supernode it shares an edge with, and only edges
+touching a supernode are drawn.
+
+usage: python3 scripts/visualize.py --input data/fb_ntwk.txt \
+           [--supernodes out/supernodes.txt] [--out out/graph.png]
+"""
+import argparse
 import math
 import random
+
 import pandas as pd
 import datashader as ds
 import datashader.transfer_functions as tf
@@ -11,14 +22,20 @@ MARGIN = 80
 BLOB_RADIUS = 20
 SN_SPREAD = 3
 MN_SPREAD = 1
-OUT_PATH = "graph.png"
-SEED  = 42
-random.seed(SEED)
 
-print("[LOAD] supernodes.txt")
+parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+parser.add_argument("--input", required=True, help="original edge list given to mcl")
+parser.add_argument("--supernodes", default="out/supernodes.txt", help="supernodes.txt written by mcl")
+parser.add_argument("--out", default="out/graph.png", help="output PNG path")
+parser.add_argument("--seed", type=int, default=42, help="layout random seed")
+args = parser.parse_args()
+
+random.seed(args.seed)
+
+print(f"[LOAD] {args.supernodes}")
 #node_id (str) -> float weight
 supernode_weight = {}
-with open("supernodes.txt", "r") as f:
+with open(args.supernodes, "r") as f:
     for line in f:
         parts = line.strip().split()
         if len(parts) >= 2:
@@ -27,26 +44,29 @@ with open("supernodes.txt", "r") as f:
 supernode_set = set(supernode_weight.keys())
 print(f"supernodes: {len(supernode_set)}")
 
-print("[LOAD] original_data.txt")
+if not supernode_set:
+  raise SystemExit("no supernodes found, the graph did not cluster (try a different -r / -k)")
+
+print(f"[LOAD] {args.input}")
 #node_id -> supernode_id
 member_of = {}
 
 #set of nodes w endpoint "dst" must be a supernode/cluster
 sn_edges = []
 
-with open("original_data.txt", "r") as f:
+with open(args.input, "r") as f:
   for line in f:
     parts = line.strip().split()
-    
-    #skip malformed entries 
-    if len(parts) < 2:
+
+    #skip comments and malformed entries
+    if len(parts) < 2 or parts[0][0] in "#%":
       continue
     src = parts[0]
     dst = parts[1]
 
     #skip self-loops
     if src == dst:
-      continue                        
+      continue
 
     src_sn = src in supernode_set
     dst_sn = dst in supernode_set
@@ -59,17 +79,17 @@ with open("original_data.txt", "r") as f:
       if dst not in member_of:
         member_of[dst] = src
 
-      elif dst_sn and not src_sn:
-        sn_edges.append((dst, src))
-        if src not in member_of:
-          member_of[src] = dst
+    elif dst_sn and not src_sn:
+      sn_edges.append((dst, src))
+      if src not in member_of:
+        member_of[src] = dst
 
 print(f"member nodes assigned = {len(member_of)}")
 print(f"edges to draw = {len(sn_edges)}")
 
 print("[LAYOUT] placing clusters")
-sn_pos = {} 
-for sn_id in supernode_set:
+sn_pos = {}
+for sn_id in sorted(supernode_set):
   x = random.uniform(MARGIN, W - MARGIN)
   y = random.uniform(MARGIN, H - MARGIN)
   sn_pos[sn_id] = (x, y)
@@ -110,10 +130,11 @@ print(f"nodes : {len(all_df)}")
 print(f"edges : {len(edges_df)}")
 
 if edges_df.empty:
-  raise RuntimeError("NO EDGES IN original_data.txt")
+  raise SystemExit(f"no edges between supernodes and members found in {args.input}")
 
 print("rendering...")
-canvas = ds.Canvas(plot_width=W, plot_height=H)
+#fixed ranges so the layout coordinates map 1:1 to pixels (auto-fit pushes clusters onto the border)
+canvas = ds.Canvas(plot_width=W, plot_height=H, x_range=(0, W), y_range=(0, H))
 connected = connect_edges(all_df, edges_df)
 
 e_agg = canvas.line(connected, x="x", y="y", agg=ds.count())
@@ -135,5 +156,5 @@ s_img = tf.spread(s_img, px=SN_SPREAD)
 s_pil = s_img.to_pil().convert("RGBA")
 out.paste(s_pil, mask=s_pil.split()[3])
 
-out.convert("RGB").save(OUT_PATH)
-print(f"RENDERED: {OUT_PATH}")
+out.convert("RGB").save(args.out)
+print(f"RENDERED: {args.out}")

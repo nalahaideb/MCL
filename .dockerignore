@@ -1,0 +1,8 @@
+.git
+out
+lib
+mcl
+a.out
+*.txt
+!data/*.txt
+!requirements.txt

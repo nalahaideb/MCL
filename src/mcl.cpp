@@ -1,4 +1,6 @@
-#include "graph_lib.h"
+#include "mcl.h"
+#include <chrono>
+#include <sstream>
 
 // ░██████╗░██████╗░░█████╗░██████╗░██╗░░██╗░██████╗
 // ██╔════╝░██╔══██╗██╔══██╗██╔══██╗██║░░██║██╔════╝
@@ -8,9 +10,9 @@
 // ░╚═════╝░╚═╝░░╚═╝╚═╝░░╚═╝╚═╝░░░░░╚═╝░░╚═╝╚═════╝░
 
 //returns a VECTOr
-inline const std::vector< std::pair< int, float > > & Graph::operator[](const int i) const
+const std::vector< std::pair< int, float > > & Graph::operator[](const int i) const
 {
-  if (i >= 0 && i < adj_list.size())
+  if (i >= 0 && i < (int)adj_list.size())
     return adj_list[i];
   else
   {
@@ -20,9 +22,9 @@ inline const std::vector< std::pair< int, float > > & Graph::operator[](const in
   }
 }
 
-inline std::vector< std::pair< int, float > > & Graph::operator[](const int i)
+std::vector< std::pair< int, float > > & Graph::operator[](const int i)
 {
-  if (i >= 0 && i < adj_list.size())
+  if (i >= 0 && i < (int)adj_list.size())
     return adj_list[i];
   else
   {
@@ -33,9 +35,9 @@ inline std::vector< std::pair< int, float > > & Graph::operator[](const int i)
 }
 
 //need to insert nodes/edges potentially out of order, verify later in pyvis
-inline void Graph::insert_edge(const int to, const int from, const float weight = 0)
+void Graph::insert_edge(const int from, const int to, const float weight)
 {
-  if (to < 0 || to > adj_list.size() || from < 0 || from > adj_list.size())
+  if (to < 0 || to >= size() || from < 0 || from >= size())
   {
     std::cout << "[GRAPH - INSERT_EDGE]: NON-EXISTENT NODE(s) FROM ="
               << from << ", to =" << to << ", WEIGHT = " << weight <<  std::endl;
@@ -47,56 +49,49 @@ inline void Graph::insert_edge(const int to, const int from, const float weight 
   }
 }
 
-inline float Graph::sparsity() const
+float Graph::sparsity() const
 {
   return -1;
 }
 
-inline float Graph::density() const
+float Graph::density() const
 {
   return 1 - sparsity();
 }
 
 //bring all values down to floats that sum to 1
-inline void Graph::normalize(std::vector< std::pair< int, float > > & v)
+void Graph::normalize(std::vector< std::pair< int, float > > & v)
 {
   // std::cout << "[NORMALIZE]: STARTING NORMALIZE\n";
   double sum = 0;
-  for (int i = 0; i < v.size(); ++i)
+  for (int i = 0; i < (int)v.size(); ++i)
   {
     sum += v[i].second;
   }
   // double sw = 0;
-  for (int i = 0; i < v.size(); ++i)
+  for (int i = 0; i < (int)v.size(); ++i)
   {
     v[i].second /= sum;
     // sw += v[i].second;
   }
 }
 
-//
-inline void Graph::inflate(std::vector< float > & v, const std::vector< int > & active)
-{
-  for (int idx = 0; idx < active.size(); ++idx)
-    v[active[idx]] = std::pow(active[idx], INFLATE); //v[active[idx]] * v[active[idx]];
-}
-
 //accumulation of edges traversing from node i -> node k -> node j
-inline void Graph::expand(std::vector< float > & weight_list, std::vector< int > & active_node, const int node_ID)
+void Graph::expand(std::vector< float > & weight_list, std::vector< int > & active_node, const int node_ID)
 {
   //iterate over "nodes", not really nodes anymore though :^(
   //this is my n, or <ID, weight> set S, list of neighbors of n
   const auto & edge_list = adj_list[node_ID];
   
   //nodes nneighbors
-  for (int k = 0; k < edge_list.size(); ++k)
+  for (int k = 0; k < (int)edge_list.size(); ++k)
   {
     //this is the "weight" from (node k -> node j) in <ID, weight>
     float to_weight = edge_list[k].second;
     const auto & X = adj_list[edge_list[k].first];
     
     //neighbor of neighbors
-    for (int j = 0; j < X.size(); ++j)
+    for (int j = 0; j < (int)X.size(); ++j)
     {
       // std::cout << "weight " << weight_list[X[j].first] << std::endl;
       //for lookup table, mark active
@@ -109,7 +104,7 @@ inline void Graph::expand(std::vector< float > & weight_list, std::vector< int >
 }
 
 
-inline void Graph::run()
+void Graph::run()
 {
   std::cout << "[RUN]: STARTING ITERATION\n";
   std::vector< std::vector< std::pair< int,float > > > ret(adj_list.size());
@@ -117,7 +112,7 @@ inline void Graph::run()
   std::vector< int > active_node;
 
   //EXPAND 
-  for (int i = 0; i < adj_list.size(); ++i)
+  for (int i = 0; i < (int)adj_list.size(); ++i)
   {
     expand(weight_list, active_node, i);
 
@@ -130,7 +125,7 @@ inline void Graph::run()
   }
 
   //INFLATE
-  for (int i = 0; i < ret.size(); ++i)
+  for (int i = 0; i < (int)ret.size(); ++i)
   {
     float sum = 0.0f;
     for (auto & [j, w] : ret[i])
@@ -150,7 +145,7 @@ inline void Graph::run()
     }
 
     //GET TOP-K CLUSTERS
-    int k = (pruned.size() < TOP_CONN ? pruned.size() : TOP_CONN);
+    int k = std::min((int)pruned.size(), TOP_CONN);
 
     //sort makes this run really slow, i can guarantee the top k elements will be lesser than the node size so only sort some of them
     //paper mentions this is more effective as well and im not writing heap select on top of all this
@@ -166,17 +161,17 @@ inline void Graph::run()
 }
 
 //subtract this resulting number by the total # of nodes to offset the addition of self-loop
-inline int Graph::edges() const
+int Graph::edges() const
 {
   int total = 0;
-  for (int i = 0; i < adj_list.size(); ++i)
+  for (int i = 0; i < (int)adj_list.size(); ++i)
   {
     total += adj_list[i].size();
   }
   return total;
 }
 
-inline int Graph::size() const
+int Graph::size() const
 {
   return adj_list.size();
 }
@@ -201,62 +196,69 @@ std::ostream & operator<<(std::ostream & cout, const Graph & g)
   return cout;
 }
 
-//input files that SHOULD be unified as either DL format (node, node, edge)
-//or formatted as graph.e (node, node), graph.v (node) entries
-//idk if ill do that second format just yet
-inline Graph file_to_graph(const std::string & file, const std::string & original_graph)
+//edge list input: "from to [weight]" per line, whitespace separated (spaces or tabs)
+//blank lines and lines starting with '#' or '%' are skipped (SNAP / MatrixMarket style headers)
+//weight defaults to 1.0 when the third column is missing
+Graph file_to_graph(const std::string & file)
 {
   std::cout << "[FILE_TO_GRAPH]: IMPORTING DATA FROM " << file << std::endl;
-  std::fstream og_graph;
-  std::fstream graph_layout;
-  std::string line;
-  
-  graph_layout.open(file, std::ios::in);
-  og_graph.open(original_graph, std::ios::out);
-  
-  if (graph_layout.is_open())
-  {
-    //preprocessing step, get all node IDs from file in DL format (node, node, weight)
-    while (std::getline(graph_layout, line))
-    {
-      int node_from = std::stoi(line.substr(0, line.find(' ')));
-      insert_node(node_from);
-    }
-    graph_layout.close();
-    std::cout << "[FILE_TO_GRAPH]: ID_REMAP SIZE = " << ID_REMAP.size() << std::endl;
+  std::ifstream graph_layout(file);
 
-    //add self-edges and create graph
-    Graph ret(ID_REMAP.size());
-    
-    //open again, this time scanning for edges now that we know how many nodes we have
-    //if theres a better method, something to reset the line counter use that here    
-    graph_layout.open(file, std::ios::in);
-    while (std::getline(graph_layout, line))
-    {
-      int node_from = std::stoi(line.substr(0, line.find(' ')));
-      line = line.substr(line.find(' '), line.size() - line.find(' '));
-      line = line.substr(1, line.size() - 1);
-      int node_to = std::stoi(line.substr(0, line.find(' ')));
-      line = line.substr(line.find(' '), line.size() - line.find(' '));
-      line = line.substr(1, line.size() - 1);
-      float weight = std::stof(line.substr(0, line.find(' ')));
-      ret.insert_edge(ID_REMAP[node_from], ID_REMAP[node_to], weight);
-      //write to local for comparison
-      og_graph << node_from << ' ' << node_to << ' ' << weight << '\n';
-    }
-    
-    for (int i = 0; i < ret.size(); ++i)
-      ret.normalize(ret[i]);
-    return ret;
-  }
-  else
+  if (!graph_layout.is_open())
   {
-    std::cout << "[FILE_TO_GRAPH]: NO FILE \"" << file << "\" DETECTED\n";
+    std::cerr << "[FILE_TO_GRAPH]: COULD NOT OPEN \"" << file << "\"\n";
     Exception e; throw e;
   }
+
+  struct RawEdge { int from; int to; float weight; };
+  std::vector< RawEdge > raw;
+  std::string line;
+  long line_no = 0;
+
+  //single pass: parse edges and register BOTH endpoints so target-only nodes get their own local ID
+  while (std::getline(graph_layout, line))
+  {
+    ++line_no;
+    std::size_t first = line.find_first_not_of(" \t\r");
+    if (first == std::string::npos || line[first] == '#' || line[first] == '%')
+      continue;
+
+    std::istringstream ss(line);
+    int node_from, node_to;
+    float weight = 1.0f;
+    if (!(ss >> node_from >> node_to))
+    {
+      std::cerr << "[FILE_TO_GRAPH]: MALFORMED LINE " << line_no << ": \"" << line << "\"\n";
+      Exception e; throw e;
+    }
+    std::string extra;
+    if (ss >> extra)
+    {
+      try { weight = std::stof(extra); }
+      catch (...)
+      {
+        std::cerr << "[FILE_TO_GRAPH]: BAD WEIGHT ON LINE " << line_no << ": \"" << line << "\"\n";
+        Exception e; throw e;
+      }
+    }
+
+    insert_node(node_from);
+    insert_node(node_to);
+    raw.push_back({node_from, node_to, weight});
+  }
+  std::cout << "[FILE_TO_GRAPH]: ID_REMAP SIZE = " << ID_REMAP.size() << std::endl;
+
+  //add self-edges and create graph
+  Graph ret(ID_REMAP.size());
+  for (const auto & e : raw)
+    ret.insert_edge(ID_REMAP.at(e.from), ID_REMAP.at(e.to), e.weight);
+
+  for (int i = 0; i < (int)ret.size(); ++i)
+    ret.normalize(ret[i]);
+  return ret;
 }
 
-inline void graph_to_file(const Graph & g, const std::string & file)
+void graph_to_file(const Graph & g, const std::string & file)
 {
   std::cout << "[GRAPH_TO_FILE]: EXPORTING DATA\n";
     
@@ -300,7 +302,7 @@ inline void graph_to_file(const Graph & g, const std::string & file)
   }
 }
 
-inline void supernodes_to_file(std::vector< std::pair< int,float > > & v,
+void supernodes_to_file(const std::vector< std::pair< int, float > > & v,
                                const std::string & file)
 {
   std::cout << "[SUPERNODES_TO_FILE]: EXPORTING DATA\n";
@@ -331,7 +333,7 @@ inline void supernodes_to_file(std::vector< std::pair< int,float > > & v,
   }
 }
 
-inline std::vector<std::pair<int, float>> supernode_selector(const Graph& g)
+std::vector<std::pair<int, float>> supernode_selector(const Graph& g)
 {
     std::cout << "[SUPERNODE_SELECTOR]: BEGIN PRUNING SUPERNODES\n";
 
@@ -390,17 +392,17 @@ inline std::vector<std::pair<int, float>> supernode_selector(const Graph& g)
 }
 
 //calculate the % weight of each supernode (div supernode edge ct by sum)
-inline std::vector< std::pair< int, float > > supernode_weighting(const std::vector< std::pair< int, int > > & v)
+std::vector< std::pair< int, float > > supernode_weighting(const std::vector< std::pair< int, int > > & v)
 {
   std::cout << "[SUPERNODE_WEIGHTING]: BEGIN ASSIGNING WEIGHTS TO SUPERNODES\n";
   float sum = 0;
   std::vector< std::pair< int, float > > weights;
   
-  for (int i = 0; i < v.size(); ++i)
+  for (int i = 0; i < (int)v.size(); ++i)
   {
     sum += v[i].second;
   }  
-  for (int i = 0; i < v.size(); ++i)
+  for (int i = 0; i < (int)v.size(); ++i)
     // {
     weights.push_back({v[i].first, v[i].second / sum});
   // std::cout << "NODE " << weights[i].first << " WEIGHT = " << weights[i].second << std::endl;
@@ -409,8 +411,8 @@ inline std::vector< std::pair< int, float > > supernode_weighting(const std::vec
 }
 
 //for printing with graphviz, only selects nodes that have an edge to nodes that exist within the supernodes.txt file
-inline void combine_supernode_graph(const std::string & nodes_file,
-                                    const std::vector< int > & cluster_nodes,
+void combine_supernode_graph(const std::string & nodes_file,
+                                    const std::vector< int > & /*cluster_nodes*/,
                                     const std::string & combined_file)
 {
   //should really just make this an existing entity instead of recreating it all the time
@@ -453,57 +455,34 @@ inline void combine_supernode_graph(const std::string & nodes_file,
       output << from << " " << to << '\n';
 }
 
-inline std::string select_dataset()
-{
-  int selection = -1;
-
-  while (selection < 0)
-  {
-    std::cout << "[ select dataset to test with ]\n\n";    
-    for (int i = 0; i < datasets.size(); ++i)
-      std::cout << i << ": " << datasets[i] << "\n\n";
-    // for (int i = 0; i < syndata.size(); ++i)
-    //   std::cout << i + datasets.size() << ": " << syndata[i] << "\n\n";
-    
-    std::cin >> selection;
-    
-    if (selection < 0)
-      std::cout << "[SELECT_DATASET]: INVALID SELECTION '" << selection << "'\n\n";
-  }
-    
-  return (selection <= datasets.size() ? dir_string + datasets[selection] : test_string + syndata[selection - syndata.size()]);
-}
+static const auto PROGRAM_START = std::chrono::steady_clock::now();
 
 void print_uptime()
 {
-  struct timespec ts;
-  if (clock_gettime(CLOCK_MONOTONIC, &ts) == 0)
-  {
-    double elapsed_seconds = ts.tv_sec + ts.tv_nsec / 1e9;
-    std::cout << "[PRINT_UPTIME]: " << elapsed_seconds << " cycles" << std::endl;
-  }
+  std::chrono::duration< double > elapsed = std::chrono::steady_clock::now() - PROGRAM_START;
+  std::cout << "[PRINT_UPTIME]: " << elapsed.count() << "s elapsed" << std::endl;
 }
 
 //verification of supernode edge weights
 float sum_edge_weights(const std::vector< std::pair< int, float > > & v)
 {
   float sum = 0;
-  for (int i = 0; i < v.size(); ++i)
+  for (int i = 0; i < (int)v.size(); ++i)
     sum += v[i].second;
   return sum;
 }
 
-inline int min(const float x, const float y)
+int min(const float x, const float y)
 {
   return (x > y ? y : x);
 }
 
-inline int max(const float x, const float y)
+int max(const float x, const float y)
 {
   return (x > y ? x : y);
 }
 
-inline void insert_node(const int ID)
+void insert_node(const int ID)
 {
   if (ID_REMAP.find(ID) == ID_REMAP.end())
   {

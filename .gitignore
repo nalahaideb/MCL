@@ -1,2 +1,7 @@
+mcl
+out/
+*.o
+a.out
 lib/
-.gitignore~
+*~
+__pycache__/
